@@ -1,0 +1,38 @@
+# Build output
+build/
+dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+.venv/
+venv/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfplan
+override.tf
+override.tf.json
+
+# Your own values: never commit these
+*.tfvars
+!*.tfvars.example
+backend.hcl
+.env
+.env.*
+!.env.example
+*.tfvars.json
+*.pem
+
+# Keep the lock files: they pin provider versions
+!.terraform.lock.hcl
+
+.idea/
+.vscode/
+.DS_Store

@@ -1,0 +1,7 @@
+# Keep LF endings for anything that runs on Linux
+*.sh text eol=lf
+*.py text eol=lf
+*.tf text eol=lf
+*.tftpl text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
