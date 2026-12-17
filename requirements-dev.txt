@@ -3,5 +3,5 @@ boto3==1.44.3
 moto[dynamodb,sns,events]==5.2.5
 pytest==9.2.0
 pytest-cov==7.1.0
-ruff==0.17.5
+ruff==0.17.7
 pip-audit==2.10.1
