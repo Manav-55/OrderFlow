@@ -1,0 +1,6 @@
+[
+  { "sku": "widget", "name": "Standard Widget", "price": 1000, "available": 500 },
+  { "sku": "gizmo", "name": "Handy Gizmo", "price": 1500, "available": 100 },
+  { "sku": "gadget", "name": "Premium Gadget", "price": 2500, "available": 20 },
+  { "sku": "yacht", "name": "Luxury Yacht (over the payment limit: always declined)", "price": 250000, "available": 5 }
+]
