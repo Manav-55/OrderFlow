@@ -204,12 +204,12 @@ module "fn_notifier" {
 # Handy for the alarms and the dashboard
 locals {
   functions = {
-    api                = module.fn_api.name
-    stream-publisher   = module.fn_stream_publisher.name
-    reserve-inventory  = module.fn_reserve_inventory.name
-    process-payment    = module.fn_process_payment.name
-    release-inventory  = module.fn_release_inventory.name
+    api                 = module.fn_api.name
+    stream-publisher    = module.fn_stream_publisher.name
+    reserve-inventory   = module.fn_reserve_inventory.name
+    process-payment     = module.fn_process_payment.name
+    release-inventory   = module.fn_release_inventory.name
     update-order-status = module.fn_update_order_status.name
-    notifier           = module.fn_notifier.name
+    notifier            = module.fn_notifier.name
   }
 }

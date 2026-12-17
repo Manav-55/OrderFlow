@@ -70,15 +70,15 @@ resource "aws_apigatewayv2_stage" "default" {
   access_log_settings {
     destination_arn = aws_cloudwatch_log_group.api_access.arn
     format = jsonencode({
-      requestId      = "$context.requestId"
-      ip             = "$context.identity.sourceIp"
-      requestTime    = "$context.requestTime"
-      routeKey       = "$context.routeKey"
-      status         = "$context.status"
-      latencyMs      = "$context.responseLatency"
-      integrationMs  = "$context.integrationLatency"
-      authorizerErr  = "$context.authorizer.error"
-      userAgent      = "$context.identity.userAgent"
+      requestId     = "$context.requestId"
+      ip            = "$context.identity.sourceIp"
+      requestTime   = "$context.requestTime"
+      routeKey      = "$context.routeKey"
+      status        = "$context.status"
+      latencyMs     = "$context.responseLatency"
+      integrationMs = "$context.integrationLatency"
+      authorizerErr = "$context.authorizer.error"
+      userAgent     = "$context.identity.userAgent"
     })
   }
 }

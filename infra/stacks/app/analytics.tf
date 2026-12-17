@@ -186,14 +186,14 @@ resource "aws_glue_catalog_table" "events" {
   table_type    = "EXTERNAL_TABLE"
 
   parameters = {
-    classification             = "json"
-    "projection.enabled"       = "true"
-    "projection.dt.type"       = "date"
-    "projection.dt.format"     = "yyyy-MM-dd"
-    "projection.dt.range"      = "2026-01-01,NOW"
-    "projection.dt.interval"   = "1"
+    classification                = "json"
+    "projection.enabled"          = "true"
+    "projection.dt.type"          = "date"
+    "projection.dt.format"        = "yyyy-MM-dd"
+    "projection.dt.range"         = "2026-01-01,NOW"
+    "projection.dt.interval"      = "1"
     "projection.dt.interval.unit" = "DAYS"
-    "storage.location.template" = "s3://${aws_s3_bucket.analytics[0].id}/events/dt=$${dt}/"
+    "storage.location.template"   = "s3://${aws_s3_bucket.analytics[0].id}/events/dt=$${dt}/"
   }
 
   partition_keys {

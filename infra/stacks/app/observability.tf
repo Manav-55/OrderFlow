@@ -148,7 +148,7 @@ resource "aws_cloudwatch_dashboard" "main" {
   dashboard_body = jsonencode({
     widgets = [
       {
-        type = "text", x = 0, y = 0, width = 24, height = 1
+        type       = "text", x = 0, y = 0, width = 24, height = 1
         properties = { markdown = "# ${local.name}: business, API, workflow, functions" }
       },
       {
@@ -214,44 +214,44 @@ resource "aws_cloudwatch_dashboard" "main" {
       {
         type = "metric", x = 0, y = 13, width = 12, height = 6
         properties = {
-          title  = "Lambda errors"
-          region = var.region
-          view   = "timeSeries"
-          stat   = "Sum"
-          period = 300
+          title   = "Lambda errors"
+          region  = var.region
+          view    = "timeSeries"
+          stat    = "Sum"
+          period  = 300
           metrics = [for name in values(local.functions) : ["AWS/Lambda", "Errors", "FunctionName", name]]
         }
       },
       {
         type = "metric", x = 12, y = 13, width = 12, height = 6
         properties = {
-          title  = "Lambda duration p95 (ms)"
-          region = var.region
-          view   = "timeSeries"
-          stat   = "p95"
-          period = 300
+          title   = "Lambda duration p95 (ms)"
+          region  = var.region
+          view    = "timeSeries"
+          stat    = "p95"
+          period  = 300
           metrics = [for name in values(local.functions) : ["AWS/Lambda", "Duration", "FunctionName", name]]
         }
       },
       {
         type = "metric", x = 0, y = 19, width = 12, height = 6
         properties = {
-          title  = "Dead-letter queues (should stay at 0)"
-          region = var.region
-          view   = "timeSeries"
-          stat   = "Maximum"
-          period = 300
+          title   = "Dead-letter queues (should stay at 0)"
+          region  = var.region
+          view    = "timeSeries"
+          stat    = "Maximum"
+          period  = 300
           metrics = [for name in values(local.dead_letter_queues) : ["AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", name]]
         }
       },
       {
         type = "metric", x = 12, y = 19, width = 12, height = 6
         properties = {
-          title  = "Outbox lag: stream iterator age (ms)"
-          region = var.region
-          view   = "timeSeries"
-          stat   = "Maximum"
-          period = 60
+          title   = "Outbox lag: stream iterator age (ms)"
+          region  = var.region
+          view    = "timeSeries"
+          stat    = "Maximum"
+          period  = 60
           metrics = [["AWS/Lambda", "IteratorAge", "FunctionName", module.fn_stream_publisher.name]]
         }
       },
