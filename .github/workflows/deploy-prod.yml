@@ -1,0 +1,108 @@
+name: deploy-prod
+
+# Manual. The "prod" GitHub Environment has required reviewers, so the job pauses until a human
+# approves it in the Actions UI. Only code that already passed CI on main can be deployed.
+#
+# One-time setup: repo Settings > Environments > prod > "Required reviewers" (add yourself),
+# and set AWS_ROLE_ARN, AWS_REGION, TF_STATE_BUCKET, NOTIFICATION_EMAIL and ALARM_EMAIL.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit SHA or branch to deploy (must have a green CI run)"
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.13"
+  TERRAFORM_VERSION: "1.12.2"
+
+jobs:
+  deploy:
+    name: Deploy to prod
+    runs-on: ubuntu-latest
+    environment: prod           # <- the approval gate
+    permissions:
+      contents: read
+      actions: read              # to look up the CI result for this commit
+      id-token: write
+    env:
+      TF_VAR_region: ${{ vars.AWS_REGION }}
+      TF_VAR_environment: prod
+      TF_VAR_notification_email: ${{ vars.NOTIFICATION_EMAIL }}
+      TF_VAR_alarm_email: ${{ vars.ALARM_EMAIL }}
+      TF_VAR_enable_test_client: "false"
+      TF_VAR_log_retention_days: "90"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Refuse to deploy a commit that did not pass CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(git rev-parse HEAD)"
+          conclusion="$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${sha}&status=completed" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
+          if [ "${conclusion}" = "0" ]; then
+            echo "No successful CI run found for ${sha}. Merge to main and wait for CI first." >&2
+            exit 1
+          fi
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - run: python scripts/package.py
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Terraform init
+        run: |
+          terraform -chdir=infra/stacks/app init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=app/prod.tfstate" \
+            -backend-config="region=${{ vars.AWS_REGION }}" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+
+      - name: Terraform plan (read it in the log)
+        env:
+          TF_VAR_app_version: ${{ inputs.ref }}
+        run: terraform -chdir=infra/stacks/app plan -input=false -out=prod.tfplan
+
+      - name: Terraform apply (exactly the plan above)
+        run: terraform -chdir=infra/stacks/app apply -input=false prod.tfplan
+
+      - name: Seed the catalog on first deploy only
+        run: |
+          pip install --quiet boto3==1.44.3
+          python scripts/seed_inventory.py --if-missing \
+            --table "$(terraform -chdir=infra/stacks/app output -raw table_name)" \
+            --region "${{ vars.AWS_REGION }}"
+
+      - name: Smoke test
+        run: |
+          api="$(terraform -chdir=infra/stacks/app output -raw api_url)"
+          curl --fail --silent --show-error "${api}/health"
+          echo
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' "${api}/orders")"
+          [ "${status}" = "401" ] || { echo "expected 401 without a token, got ${status}" >&2; exit 1; }
+          echo "unauthenticated /orders correctly returns 401"

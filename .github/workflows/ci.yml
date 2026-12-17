@@ -1,0 +1,214 @@
+name: ci
+
+# Pull requests:  lint + tests, security scans, package, Terraform checks.   (no AWS access at all)
+# Push to main:   the same, then deploy to dev and run the end-to-end test against it.
+# Prod is a separate, manually started workflow with a required approval (deploy-prod.yml).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  PYTHON_VERSION: "3.13"
+  TERRAFORM_VERSION: "1.12.2"
+
+jobs:
+  test:
+    name: Lint and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - run: pip install -r requirements-dev.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Unit tests (AWS is mocked, no credentials needed)
+        run: pytest
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: ignore
+
+  security:
+    name: Security scans
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Known vulnerabilities in runtime dependencies
+        run: |
+          pip install pip-audit==2.10.1
+          pip-audit --requirement services/requirements.txt
+
+      # Gate: fixable HIGH/CRITICAL vulnerabilities and any committed secret fail the build
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      # Report only at first: triage the findings, then change exit-code to "1" to make it a gate
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: infra
+          severity: HIGH,CRITICAL
+          exit-code: "0"
+
+  package:
+    name: Build Lambda package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - run: python scripts/package.py
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lambda-package
+          path: build/orderflow.zip
+          if-no-files-found: error
+
+  terraform:
+    name: Terraform checks (${{ matrix.dir }})
+    needs: package
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [infra/bootstrap, infra/stacks/app]
+    steps:
+      - uses: actions/checkout@v7
+
+      # `terraform validate` reads the zip to compute its hash, so the package must exist
+      - uses: actions/download-artifact@v8
+        with:
+          name: lambda-package
+          path: build
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+
+      - name: Format
+        run: terraform fmt -check -recursive -diff ${{ matrix.dir }}
+
+      - name: Validate
+        run: |
+          terraform -chdir=${{ matrix.dir }} init -backend=false -input=false
+          terraform -chdir=${{ matrix.dir }} validate
+
+      - uses: terraform-linters/setup-tflint@v6
+      - name: TFLint
+        run: |
+          tflint --init
+          tflint --chdir=${{ matrix.dir }} --config="$GITHUB_WORKSPACE/.tflint.hcl"
+
+  deploy-dev:
+    name: Deploy to dev and run end-to-end tests
+    # Stays off until you finish the AWS setup and set the repository variable DEPLOY_ENABLED=true
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    needs: [test, security, package, terraform]
+    runs-on: ubuntu-latest
+    environment: dev            # holds AWS_ROLE_ARN for the dev deploy role
+    concurrency:
+      group: deploy-dev
+      cancel-in-progress: false  # never interrupt a Terraform apply half way
+    permissions:
+      contents: read
+      id-token: write            # OIDC: exchange a GitHub token for short-lived AWS credentials
+    env:
+      TF_VAR_region: ${{ vars.AWS_REGION }}
+      TF_VAR_environment: dev
+      TF_VAR_app_version: ${{ github.sha }}
+      TF_VAR_notification_email: ${{ vars.NOTIFICATION_EMAIL }}
+      TF_VAR_alarm_email: ${{ vars.ALARM_EMAIL }}
+      TF_VAR_enable_test_client: "true"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: lambda-package
+          path: build
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false   # so `terraform output -raw` is not decorated
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Terraform init
+        run: |
+          terraform -chdir=infra/stacks/app init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=app/dev.tfstate" \
+            -backend-config="region=${{ vars.AWS_REGION }}" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+
+      - name: Terraform apply
+        run: terraform -chdir=infra/stacks/app apply -auto-approve -input=false
+
+      - name: Seed the product catalog (never resets existing stock)
+        run: |
+          pip install --quiet boto3==1.44.3
+          python scripts/seed_inventory.py --if-missing \
+            --table "$(terraform -chdir=infra/stacks/app output -raw table_name)" \
+            --region "${{ vars.AWS_REGION }}"
+
+      - name: End-to-end test against the deployed dev environment
+        run: |
+          python scripts/e2e.py \
+            --region "${{ vars.AWS_REGION }}" \
+            --api-url "$(terraform -chdir=infra/stacks/app output -raw api_url)" \
+            --user-pool-id "$(terraform -chdir=infra/stacks/app output -raw user_pool_id)" \
+            --client-id "$(terraform -chdir=infra/stacks/app output -raw test_client_id)"
+
+      - name: Summary
+        run: |
+          {
+            echo "### Deployed to dev"
+            echo "- Web: $(terraform -chdir=infra/stacks/app output -raw web_url)"
+            echo "- Commit: \`${{ github.sha }}\`"
+            echo "- Dashboard: $(terraform -chdir=infra/stacks/app output -raw dashboard_url)"
+          } >> "$GITHUB_STEP_SUMMARY"
