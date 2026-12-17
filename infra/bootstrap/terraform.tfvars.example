@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (git-ignored) and fill in your own values.
+region     = "REPLACE_WITH_YOUR_REGION" # e.g. ap-south-1
+github_org = "REPLACE_WITH_YOUR_GITHUB_USER_OR_ORG"
+github_repo = "OrderFlow"
+
+# Set to false if this AWS account already has the GitHub OIDC provider (for example the ShipSafe
+# project created it). Check: aws iam list-open-id-connect-providers
+# create_oidc_provider = true

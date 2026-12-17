@@ -1,0 +1,7 @@
+# Copy to backend.hcl (git-ignored). The bucket name is printed by the bootstrap stack.
+# The state KEY is different per environment: change it to app/prod.tfstate for prod.
+bucket       = "REPLACE_WITH_BOOTSTRAP_OUTPUT_state_bucket"
+key          = "app/dev.tfstate"
+region       = "REPLACE_WITH_YOUR_REGION"
+encrypt      = true
+use_lockfile = true # S3 native state locking (Terraform >= 1.10)

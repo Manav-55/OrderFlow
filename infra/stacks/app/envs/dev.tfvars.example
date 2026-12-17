@@ -1,0 +1,9 @@
+# Copy to dev.tfvars (git-ignored) and fill in your own values.
+region      = "REPLACE_WITH_YOUR_REGION"
+environment = "dev"
+
+notification_email = "REPLACE_WITH_YOUR_EMAIL" # order emails; click the AWS confirmation link
+alarm_email        = "REPLACE_WITH_YOUR_EMAIL" # CloudWatch alarms
+
+# Dev only: lets CI and the load test sign in programmatically
+enable_test_client = true
