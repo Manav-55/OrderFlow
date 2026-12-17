@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OrderFlow</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>OrderFlow</h1>
+    <div id="session">
+      <span id="user"></span>
+      <button id="login" type="button">Sign in</button>
+      <button id="logout" type="button" hidden>Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="signed-out">
+      <p>A serverless, event-driven order platform on AWS: API Gateway, Lambda, DynamoDB, EventBridge,
+         Step Functions. Sign in to place an order and watch the workflow decide its outcome.</p>
+    </section>
+
+    <section id="signed-in" hidden>
+      <h2>Place an order</h2>
+      <form id="order-form">
+        <ul id="products"></ul>
+        <label>
+          Payment method
+          <select id="payment">
+            <option value="tok_visa">Visa (approved)</option>
+            <option value="tok_decline">Declined card (order fails, stock is released)</option>
+            <option value="tok_flaky">Flaky provider (first attempt times out, retry succeeds)</option>
+          </select>
+        </label>
+        <button type="submit">Place order</button>
+      </form>
+      <p id="message" role="status"></p>
+
+      <h2>Your orders</h2>
+      <table>
+        <thead>
+          <tr><th>Order</th><th>Items</th><th>Total</th><th>Status</th><th>Placed</th></tr>
+        </thead>
+        <tbody id="orders"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
